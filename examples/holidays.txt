@@ -1,0 +1,4 @@
+# Sample holidays for --holidays (ISO dates, one per line)
+2026-12-25
+2026-12-26
+2027-01-01
