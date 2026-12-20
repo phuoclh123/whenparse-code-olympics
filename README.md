@@ -16,7 +16,10 @@ python3 whenparse.py "31/12/2026"
 python3 whenparse.py "2026-11-01 01:30 America/New_York"
 # error: ... happens twice ... Re-run with --fold earlier or --fold later.   (exit 1)
 
-python3 -m unittest discover -s tests   # 97 tests, one command, no installs
+python3 whenparse.py --audit examples/deadlines.txt --now 2026-12-20T23:35:00Z
+# OK/REFUSED per line; audit: 3/5 deadlines unambiguous, 2 refused   (exit 1)
+
+python3 -m unittest discover -s tests   # 108 tests, one command, no installs
 ```
 
 That is the whole product: **a deadline parser whose innovation is a
@@ -28,7 +31,7 @@ print the exact steps behind every accepted parse (`--explain`).
 
 | Rubric | Proof you can run, not a claim |
 |---|---|
-| Functionality 30 | ISO/`T…Z`, named dates, weekdays, business days + holidays, period edges, nth-weekday, offsets, batch, JSON — table below |
+| Functionality 30 | ISO/`T…Z`, named dates, weekdays, business days + holidays, period edges, nth-weekday, offsets, batch, `--audit` deadline files, JSON — table below |
 | Discipline 30 | Every refusal above is a named test; hostile input (NUL, control chars, >500 chars, huge counts, year overflow) refused, never crashes |
 | Code quality 20 | One stdlib-only file, `--now` injection makes relative parsing a pure function, fixed-seed property tests |
 | Innovation 20 | Refusal contract + explainability: ambiguity is a first-class, tested output, not an exception path |
@@ -40,7 +43,21 @@ python3 whenparse.py "next friday 17:00 Asia/Ho_Chi_Minh" --explain
 python3 whenparse.py "in 3 business days" --tz Europe/London --holidays examples/holidays.txt
 python3 whenparse.py "end of month" --format json
 printf 'tomorrow 09:30\n01/02/2026\n' | python3 whenparse.py --batch   # 2nd line is refused
+python3 whenparse.py --audit examples/deadlines.txt   # audit a whole deadline file
 ```
+
+## Audit a deadline file (`--audit`)
+
+One deadline per line, optional `label | expression`, `#` comments and
+blank lines skipped. Unlike `--batch`, audit never stops at the first
+bad line: it reports **every** line as `OK` with its instant or
+`REFUSED` with the named reason, then a summary
+(`audit: 3/5 deadlines unambiguous, 2 refused`). Exit `0` only if every
+line is unambiguous, `1` if any line is refused, `2` if the file cannot
+be read. `--format json` gives the same report machine-readably;
+`--audit -` reads stdin. This is the refusal contract applied to a
+whole filing calendar: ambiguous deadlines are found before they are
+missed, not after.
 
 Use `--now 2026-12-20T23:35:00Z` to pin the reference moment and make any
 example reproducible. Exit codes: `0` parsed, `1` expression refused,
@@ -52,7 +69,7 @@ example reproducible. Exit codes: `0` parsed, `1` expression refused,
 python3 -m unittest discover -s tests -v
 ```
 
-97 tests, standard library only, no network, fixed random seeds so a
+108 tests, standard library only, no network, fixed random seeds so a
 failure reproduces exactly.
 
 ## What it accepts
@@ -102,7 +119,7 @@ Month arithmetic clamps and says so in `--explain`:
    offsets = overlap.
 3. **`--now` injection everywhere.** Relative expressions are pure
    functions of (expression, now, zone, holidays), which is what makes
-   97 deterministic tests possible.
+   108 deterministic tests possible.
 4. **One file, standard library only** (`zoneinfo` for IANA zones), so a
    judge can read the whole program and run it from a clean checkout
    with nothing to install.
@@ -134,7 +151,9 @@ above is the entrant's brief to the assistant.
 
 ```
 whenparse.py            the whole program (library + CLI)
-tests/test_whenparse.py 97 edge-case tests, one command
+tests/test_whenparse.py 108 edge-case tests, one command
 examples/holidays.txt   sample holiday file for business days
-demo.svg                terminal demo with real output (scripts/make_demo.py renders demo.gif locally)
+demo.svg                terminal demo with real output
+scripts/make_video.py   renders demo.mp4 (12s video, real output; needs Pillow+ffmpeg)
+examples/deadlines.txt  sample deadline file for --audit (2 lines deliberately ambiguous)
 ```
