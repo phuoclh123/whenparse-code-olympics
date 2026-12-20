@@ -492,6 +492,38 @@ def parse(text: str, now: datetime | None = None, zone_name: str = "UTC",
     return Parser(now.astimezone(zone), zone, fold, holidays or set()).parse(text)
 
 
+def audit_lines(lines, now=None, zone_name="UTC", fold=None, holidays=None):
+    """Audit deadline lines: report every line, never stop at the first bad one.
+
+    Blank lines and #-comments are skipped. A line may carry a label:
+    ``court filing | 21 Dec 2026 18:00 Asia/Ho_Chi_Minh``. Returns a list
+    of dicts with line number, label, expression, and either the parsed
+    ISO instant or the named refusal reason.
+    """
+    report = []
+    for number, raw in enumerate(lines, 1):
+        text = raw.strip()
+        if not text or text.startswith("#"):
+            continue
+        label, sep, expr = text.partition("|")
+        if not sep:
+            label, expr = "", text
+        label, expr = label.strip(), expr.strip()
+        entry = {"line": number, "label": label, "expression": expr}
+        if not expr:
+            entry.update(ok=False, error="empty expression after label")
+        else:
+            try:
+                result = parse(expr, now=now, zone_name=zone_name,
+                               fold=fold, holidays=holidays)
+                entry.update(ok=True, iso=result.moment.isoformat(),
+                             unix=int(result.moment.timestamp()))
+            except ParseError as exc:
+                entry.update(ok=False, error=str(exc))
+        report.append(entry)
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="whenparse",
@@ -506,6 +538,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--explain", action="store_true", help="print the parse steps")
     ap.add_argument("--batch", action="store_true",
                     help="read one expression per line from stdin")
+    ap.add_argument("--audit", metavar="FILE",
+                    help="audit a deadline file (one per line, optional "
+                         "'label | expression'); '-' reads stdin. Reports "
+                         "every line; exit 1 if any line is refused")
     args = ap.parse_args(argv)
 
     try:
@@ -520,6 +556,34 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    if args.audit:
+        try:
+            if args.audit == "-":
+                audit_input = sys.stdin.read().splitlines()
+            else:
+                with open(args.audit, encoding="utf-8") as handle:
+                    audit_input = handle.read().splitlines()
+        except OSError as exc:
+            print(f"error: cannot read audit file: {exc}", file=sys.stderr)
+            return 2
+        report = audit_lines(audit_input, now=now, zone_name=args.tz,
+                             fold=args.fold, holidays=holidays)
+        refused = [e for e in report if not e["ok"]]
+        if args.format == "json":
+            print(json.dumps({"total": len(report),
+                              "ok": len(report) - len(refused),
+                              "refused": len(refused),
+                              "entries": report}, indent=2))
+        else:
+            for e in report:
+                name = f"{e['label']}: " if e["label"] else ""
+                if e["ok"]:
+                    print(f"OK      line {e['line']}: {name}{e['iso']}")
+                else:
+                    print(f"REFUSED line {e['line']}: {name}{e['expression']!r} -- {e['error']}")
+            print(f"audit: {len(report) - len(refused)}/{len(report)} deadlines unambiguous"
+                  + (f", {len(refused)} refused" if refused else ""))
+        return 1 if refused else 0
     lines = [line.rstrip("\n") for line in sys.stdin] if args.batch else [args.expression]
     if not args.batch and not args.expression:
         ap.print_usage(sys.stderr)

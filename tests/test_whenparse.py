@@ -458,5 +458,94 @@ class CliBehaviour(unittest.TestCase):
         self.assertEqual(load_holidays(path), {date(2026, 12, 25)})
 
 
+class AuditMode(unittest.TestCase):
+    NOW = datetime(2026, 12, 20, 23, 35, tzinfo=timezone.utc)
+
+    def audit(self, lines, **kw):
+        from whenparse import audit_lines
+        return audit_lines(lines, now=self.NOW, **kw)
+
+    def test_audit_reports_every_line_not_just_first_bad(self):
+        report = self.audit(["tomorrow", "01/02/2027", "next friday"])
+        self.assertEqual([e["ok"] for e in report], [True, False, True])
+        self.assertIn("ambiguous", report[1]["error"])
+
+    def test_audit_labels_and_line_numbers(self):
+        report = self.audit(["# comment", "", "filing | 21 Dec 2026 18:00 UTC"])
+        self.assertEqual(len(report), 1)
+        self.assertEqual((report[0]["line"], report[0]["label"]), (3, "filing"))
+        self.assertEqual(report[0]["iso"], "2026-12-21T18:00:00+00:00")
+
+    def test_audit_dst_overlap_refused_with_reason(self):
+        report = self.audit(["2026-11-01 01:30 America/New_York"])
+        self.assertFalse(report[0]["ok"])
+        self.assertIn("happens twice", report[0]["error"])
+
+    def test_audit_fold_resolves_overlap(self):
+        report = self.audit(["2026-11-01 01:30 America/New_York"], fold="later")
+        self.assertTrue(report[0]["ok"])
+
+    def test_audit_empty_expression_after_label_refused(self):
+        report = self.audit(["filing |"])
+        self.assertFalse(report[0]["ok"])
+
+    def test_audit_hostile_line_does_not_crash(self):
+        report = self.audit(["x" * 5000, "tomorrow\x00", "tomorrow"])
+        self.assertEqual([e["ok"] for e in report], [False, False, True])
+
+    def test_audit_cli_exit_codes_and_summary(self):
+        import contextlib, io, tempfile
+        from whenparse import main
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
+            fh.write("a | tomorrow\nb | 01/02/2027\n")
+            path = fh.name
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = main(["--audit", path, "--now", "2026-12-20T23:35:00Z"])
+        self.assertEqual(code, 1)
+        self.assertIn("REFUSED line 2", out.getvalue())
+        self.assertIn("1/2 deadlines unambiguous", out.getvalue())
+
+    def test_audit_cli_all_good_exits_0(self):
+        import contextlib, io, tempfile
+        from whenparse import main
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
+            fh.write("tomorrow\nnext friday\n")
+            path = fh.name
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["--audit", path, "--now", "2026-12-20T23:35:00Z"]), 0)
+
+    def test_audit_cli_missing_file_exits_2(self):
+        import contextlib, io
+        from whenparse import main
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["--audit", "/nonexistent/deadlines.txt"]), 2)
+
+    def test_audit_cli_json_shape(self):
+        import contextlib, io, json, tempfile
+        from whenparse import main
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
+            fh.write("tomorrow\n01/02/2027\n")
+            path = fh.name
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = main(["--audit", path, "--format", "json",
+                         "--now", "2026-12-20T23:35:00Z"])
+        data = json.loads(out.getvalue())
+        self.assertEqual((code, data["total"], data["ok"], data["refused"]), (1, 2, 1, 1))
+
+    def test_audit_stdin_dash(self):
+        import contextlib, io
+        from whenparse import main
+        old = sys.stdin
+        sys.stdin = io.StringIO("tomorrow\n")
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = main(["--audit", "-", "--now", "2026-12-20T23:35:00Z"])
+        finally:
+            sys.stdin = old
+        self.assertEqual(code, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
