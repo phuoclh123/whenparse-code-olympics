@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="330" viewBox="0 0 920 330" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="15">
+<rect width="920" height="330" rx="12" fill="#0d1117"/>
+<circle cx="24" cy="22" r="6" fill="#ff5f57"/><circle cx="46" cy="22" r="6" fill="#febc2e"/><circle cx="68" cy="22" r="6" fill="#28c840"/>
+<text x="92" y="27" fill="#8b949e">whenparse — deadlines that refuse to guess</text>
+<g fill="#e6edf3">
+<text x="24" y="66"><tspan fill="#3fb950">$</tspan> python3 whenparse.py "next friday 5pm Asia/Ho_Chi_Minh" --now 2026-12-20T23:35:00Z</text>
+<text x="24" y="90" fill="#79c0ff">2026-12-25T17:00:00+07:00</text>
+<text x="24" y="126"><tspan fill="#3fb950">$</tspan> python3 whenparse.py "31/12/2026"</text>
+<text x="24" y="150" fill="#ff7b72">error: slash date '31/12/2026' is ambiguous (day-first or month-first?);</text>
+<text x="24" y="170" fill="#ff7b72">       use ISO YYYY-MM-DD or '1 Feb 2026'   (exit 1 — refused, not guessed)</text>
+<text x="24" y="206"><tspan fill="#3fb950">$</tspan> python3 whenparse.py "2026-11-01 01:30 America/New_York"</text>
+<text x="24" y="230" fill="#ff7b72">error: 2026-11-01 01:30 happens twice in America/New_York (DST overlap).</text>
+<text x="24" y="250" fill="#ff7b72">       Re-run with --fold earlier or --fold later.   (exit 1)</text>
+<text x="24" y="286"><tspan fill="#3fb950">$</tspan> python3 -m unittest discover -s tests</text>
+<text x="24" y="310" fill="#3fb950">Ran 97 tests — OK</text>
+</g>
+</svg>
