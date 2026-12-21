@@ -418,7 +418,22 @@ class CliBehaviour(unittest.TestCase):
     def test_invalid_now_exits_2(self):
         code, _, err = self.run_main(["--now", "garbage", "tomorrow"])
         self.assertEqual(code, 2)
-        self.assertIn("error", err)
+        self.assertIn("--now 'garbage' is not an ISO 8601 moment", err)
+        self.assertIn("--now 2026-12-20T23:35:00Z", err)
+        self.assertNotIn("Invalid isoformat string", err)
+
+    def test_missing_tzdata_names_the_fix(self):
+        # Simulate a Windows Python with no IANA database: the error must
+        # blame the missing tzdata (and name the fix), not the zone name.
+        from unittest import mock
+        import whenparse
+        from zoneinfo import ZoneInfoNotFoundError
+        with mock.patch.object(whenparse, "ZoneInfo",
+                               side_effect=ZoneInfoNotFoundError("no tzdata")):
+            with self.assertRaisesRegex(ParseError, r"pip install tzdata"):
+                whenparse.resolve_zone("Europe/London")
+            # Fixed offsets need no database and keep working.
+            self.assertIsNotNone(whenparse.resolve_zone("+07:00"))
 
     def test_refused_expression_exits_1(self):
         code, out, err = self.run_main(["01/02/2026"])

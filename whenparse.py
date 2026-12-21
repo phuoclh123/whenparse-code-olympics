@@ -76,8 +76,15 @@ def resolve_zone(name: str):
         raise ParseError(f"unknown timezone {name!r}; use an IANA name like Europe/London")
     try:
         return ZoneInfo(canonical)
-    except ZoneInfoNotFoundError as exc:  # pragma: no cover - tzdata present in stdlib envs
-        raise ParseError(f"timezone database has no entry for {canonical!r}") from exc
+    except ZoneInfoNotFoundError as exc:
+        # Windows Python ships no IANA database; some minimal Linux images
+        # lack the system tzdata package. Say so plainly instead of
+        # pretending the zone name is wrong. Fixed offsets need no database.
+        raise ParseError(
+            f"timezone database not found for {canonical!r}: this Python "
+            "has no IANA tzdata (on Windows run 'pip install tzdata'; on "
+            "Linux install the system tzdata package). Fixed offsets like "
+            "+07:00 work without it.") from exc
 
 
 def attach(day: date, clock: time, zone, fold: str | None, steps: list[str]) -> datetime:
@@ -548,7 +555,13 @@ def main(argv: list[str] | None = None) -> int:
         zone = resolve_zone(args.tz)
         now = None
         if args.now:
-            now = datetime.fromisoformat(args.now.replace("Z", "+00:00"))
+            raw_now = args.now[:-1] + "+00:00" if args.now.endswith(("Z", "z")) else args.now
+            try:
+                now = datetime.fromisoformat(raw_now)
+            except ValueError:
+                raise ParseError(
+                    f"--now {args.now!r} is not an ISO 8601 moment; "
+                    "use e.g. --now 2026-12-20T23:35:00Z") from None
             if now.tzinfo is None:
                 now = now.replace(tzinfo=zone)
         holidays = load_holidays(args.holidays) if args.holidays else set()
